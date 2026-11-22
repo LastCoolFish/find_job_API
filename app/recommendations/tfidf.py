@@ -1,0 +1,56 @@
+from pathlib import Path
+from typing import TYPE_CHECKING, TypedDict
+
+import joblib
+from scipy.sparse import csr_matrix
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+if TYPE_CHECKING:
+    from app.db.models.VacancyModel import VacancyModel
+
+
+ARTIFACT_PATH = Path(__file__).resolve().parents[2] / "artifacts" / "vacancy_tfidf.joblib"
+
+
+class TfidfArtifact(TypedDict):
+    vectorizer: TfidfVectorizer
+    vacancy_vectors: csr_matrix
+    vacancy_ids: list[int]
+
+
+def vacancy_to_text(vacancy: "VacancyModel") -> str:
+    """Build one document from the vacancy title, description and skills."""
+    fields = [vacancy.job_title, vacancy.description]
+    fields.extend(skill.name for skill in vacancy.skills)
+    return "\n".join(fields)
+
+
+def load_tfidf_artifact(path: Path = ARTIFACT_PATH) -> TfidfArtifact:
+    """Load the index produced by the project's retraining script."""
+    return joblib.load(path)
+
+
+def rank_vacancies(
+    skills_text: str,
+    artifact: TfidfArtifact,
+    limit: int = 10,
+    *,
+    exclude_vacancy_id: int | None = None,
+) -> list[tuple[int, float]]:
+    """Rank positive matches, optionally omitting the source vacancy."""
+    if limit <= 0 or not skills_text.strip():
+        return []
+
+    skills_vector = artifact["vectorizer"].transform([skills_text])
+    if skills_vector.nnz == 0:
+        return []
+
+    scores = cosine_similarity(skills_vector, artifact["vacancy_vectors"])[0]
+    matches = [
+        (vacancy_id, float(score))
+        for vacancy_id, score in zip(artifact["vacancy_ids"], scores, strict=True)
+        if score > 0 and vacancy_id != exclude_vacancy_id
+    ]
+    matches.sort(key=lambda match: (-match[1], match[0]))
+    return matches[:limit]

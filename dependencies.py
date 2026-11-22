@@ -3,11 +3,11 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from db.models.ProfileModel import ProfileModel
-from db.models.UserModel import RoleEnum, UserModel
+from app.db.models.ProfileModel import ProfileModel
+from app.db.models.UserModel import RoleEnum, UserModel
 from logging_config import get_logger
-from repositories.ProfileRepository import ProfileRepository
-from repositories.UserRepository import UserRepository
+from app.repositories.ProfileRepository import ProfileRepository
+from app.repositories.UserRepository import UserRepository
 from security import decode_access_token
 
 logger = get_logger(__name__)

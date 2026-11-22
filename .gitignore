@@ -10,10 +10,13 @@ __pycache__/
 
 api/logs/*.log
 api/logs/*.log.*
-!logs/.gitkeep
+!app/logs/.gitkeep
 
 .idea/
 
 kwork/
+
+/artifacts/*
+!/artifacts/.gitkeep
 
 
