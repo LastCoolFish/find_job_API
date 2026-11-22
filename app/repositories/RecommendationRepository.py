@@ -1,5 +1,7 @@
 from app.db.models.VacancyModel import VacancyModel
+from app.recommendations.activity import rank_vacancies_by_activity
 from app.recommendations.tfidf import TfidfArtifact, rank_vacancies, vacancy_to_text
+from app.repositories.EventRepository import EventRepository
 from app.repositories.ProfileRepository import ProfileRepository
 from app.repositories.VacancyRepository import VacancyRepository
 
@@ -9,6 +11,7 @@ class RecommendationRepository:
         self.artifact = artifact
         self.vacancies = VacancyRepository()
         self.profiles = ProfileRepository()
+        self.events = EventRepository()
 
     async def get_similar_vacancies_by_id(
         self, vacancy_id: int, limit: int = 10
@@ -33,6 +36,17 @@ class RecommendationRepository:
 
         skills_text = "\n".join(skill.name for skill in profile.skills)
         matches = rank_vacancies(skills_text, self.artifact, limit)
+        return await self._load_matches(matches)
+
+    async def get_vacancies_by_user_activity(
+        self, user_id: int, limit: int = 10
+    ) -> list[tuple[VacancyModel, float]]:
+        """Find vacancies similar to the current texts of vacancies in the user's history."""
+        if limit <= 0:
+            return []
+
+        vacancy_history = await self.events.get_vacancy_weights_by_user_id(user_id)
+        matches = rank_vacancies_by_activity(vacancy_history, self.artifact, limit)
         return await self._load_matches(matches)
 
     async def _load_matches(

@@ -43,14 +43,26 @@ def rank_vacancies(
         return []
 
     skills_vector = artifact["vectorizer"].transform([skills_text])
-    if skills_vector.nnz == 0:
+    excluded_ids = {exclude_vacancy_id} if exclude_vacancy_id is not None else set()
+    return rank_vacancies_by_vector(skills_vector, artifact, limit, excluded_ids=excluded_ids)
+
+
+def rank_vacancies_by_vector(
+    vector: csr_matrix,
+    artifact: TfidfArtifact,
+    limit: int,
+    *,
+    excluded_ids: set[int],
+) -> list[tuple[int, float]]:
+    """Compare a TF-IDF vector with the catalog and return the top positive matches."""
+    if limit <= 0 or vector.nnz == 0:
         return []
 
-    scores = cosine_similarity(skills_vector, artifact["vacancy_vectors"])[0]
+    scores = cosine_similarity(vector, artifact["vacancy_vectors"])[0]
     matches = [
         (vacancy_id, float(score))
         for vacancy_id, score in zip(artifact["vacancy_ids"], scores, strict=True)
-        if score > 0 and vacancy_id != exclude_vacancy_id
+        if score > 0 and vacancy_id not in excluded_ids
     ]
     matches.sort(key=lambda match: (-match[1], match[0]))
     return matches[:limit]

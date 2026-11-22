@@ -1,10 +1,15 @@
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select, func, Row
+from sqlalchemy import Row, case, func, literal, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.engine import request
 from app.db.models.EventModel import EventModel, EventTarget, EventTypeEnum
+from app.db.models.SkillModel import SkillModel
+from app.db.models.VacancyModel import VacancyModel
+from app.db.models.VacancySkillModel import VacancySkillModel
 from logging_config import get_logger
 from app.repositories.BaseRepository import BaseRepository
 from app.schemas.common import SortOrder
@@ -52,6 +57,51 @@ class EventRepository(BaseRepository[EventModel]):
         items = list((await session.execute(query)).scalars().all())
         total = await self._count(session, *conditions)
         return items, total
+
+    @request
+    async def get_vacancy_weights_by_user_id(
+        self, user_id: int, session: AsyncSession
+    ) -> dict[int, tuple[str, int]]:
+        """Return {vacancy_id: (current vacancy text, strongest 30-day interaction weight)}."""
+        weight = case(
+            (EventModel.event_type == EventTypeEnum.LINK_CLICK, 3),
+            ((EventModel.event_type == EventTypeEnum.VIEW_END) & (EventModel.duration_seconds >= 30), 2),
+            (EventModel.event_type == EventTypeEnum.VIEW_START, 1),
+        ).label("weight")
+        weighted_events = (
+            select(EventModel.vacancy_id, weight)
+            .where(
+                EventModel.user_id == user_id,
+                EventModel.vacancy_id.isnot(None),
+                EventModel.order_id.is_(None),
+                EventModel.occurred_at >= func.localtimestamp() - timedelta(days=30),
+            )
+            .subquery()
+        )
+
+        vacancy_weights = (
+            select(weighted_events.c.vacancy_id, func.max(weighted_events.c.weight).label("weight"))
+            .where(weighted_events.c.weight.isnot(None))
+            .group_by(weighted_events.c.vacancy_id)
+            .subquery()
+        )
+
+        separator = literal("\n")
+        skills_text = (
+            select(func.string_agg(SkillModel.name, aggregate_order_by(separator, SkillModel.id)))
+            .select_from(VacancySkillModel)
+            .join(SkillModel, SkillModel.id == VacancySkillModel.skill_id)
+            .where(VacancySkillModel.vacancy_id == VacancyModel.id)
+            .correlate(VacancyModel)
+            .scalar_subquery()
+        )
+        vacancy_text = func.concat_ws(separator, VacancyModel.job_title, VacancyModel.description, skills_text)
+        query = (
+            select(VacancyModel.id, vacancy_text, vacancy_weights.c.weight)
+            .select_from(VacancyModel)
+            .join(vacancy_weights, vacancy_weights.c.vacancy_id == VacancyModel.id)
+        )
+        return {vacancy_id: (text, weight) for vacancy_id, text, weight in (await session.execute(query)).all()}
 
     @request
     async def get_views(self, target: EventTarget, ids: list[int], session: AsyncSession) -> dict[int, int]:

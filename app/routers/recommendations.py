@@ -36,7 +36,7 @@ async def get_vacancy_recommendations(
     ]
 
 
-@router.get("/me")
+@router.get("/me/skills")
 async def get_user_recommendations(
     current_user: CurrentUser,
     repository: RecommendationRepoDep,
@@ -44,6 +44,20 @@ async def get_user_recommendations(
 ) -> list[VacancyRecommendationSchema]:
     """Return vacancies matching the authenticated user's profile skills."""
     matches = await repository.get_vacancies_by_user_skills(current_user.id, limit)
+    return [
+        VacancyRecommendationSchema(vacancy=VacancyOutSchema.model_validate(vacancy), score=score)
+        for vacancy, score in matches
+    ]
+
+
+@router.get("/me/activity")
+async def get_user_activity_recommendations(
+    current_user: CurrentUser,
+    repository: RecommendationRepoDep,
+    limit: RecommendationLimit = 10,
+) -> list[VacancyRecommendationSchema]:
+    """Return recommendations based on the authenticated user's recent vacancy activity."""
+    matches = await repository.get_vacancies_by_user_activity(current_user.id, limit)
     return [
         VacancyRecommendationSchema(vacancy=VacancyOutSchema.model_validate(vacancy), score=score)
         for vacancy, score in matches
