@@ -2,11 +2,16 @@ services:
   api:
     build: .
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
+      DB_USER: "${DB_USER:?Set DB_USER in the shell or .env}"
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in the shell or .env}"
+      DB_NAME: "${DB_NAME:?Set DB_NAME in the shell or .env}"
+      SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in the shell or .env}"
+      ALGORITHM: "${ALGORITHM:-HS256}"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "${ACCESS_TOKEN_EXPIRE_MINUTES:-60}"
+      REFRESH_TOKEN_EXPIRE_DAYS: "${REFRESH_TOKEN_EXPIRE_DAYS:-7}"
       HOST: find_job_postgres
-      PORT: 5432
+      PORT: "5432"
     ports:
       - "8000:8000"
     volumes:

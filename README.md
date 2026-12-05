@@ -93,12 +93,17 @@ db/models/       ORM-модели таблиц
 
 ### Через Docker (проще всего)
 
-```bash
+```powershell
 git clone https://github.com/LastCoolFish/find_job_API
 cd find_job_API
-cp .env.example .env   # и заполнить своими данными БД
+$env:DB_USER = 'имя пользователя PostgreSQL'
+$env:DB_PASSWORD = 'пароль PostgreSQL'
+$env:DB_NAME = 'имя базы данных'
+$env:SECRET_KEY = 'секретный ключ для токенов'
 docker compose up -d --build
 ```
+
+Файл `.env` необязателен. Docker Compose берёт настройки из переменных текущей оболочки или из `.env`, если он есть. В Linux и macOS переменные задаются через `export`. Контейнер PostgreSQL должен быть доступен под именем `find_job_postgres` в сети `find_job_network`.
 
 API поднимется на `http://localhost:8000`, документация на `http://localhost:8000/docs`.
 
