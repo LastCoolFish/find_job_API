@@ -1,6 +1,7 @@
 services:
   api:
     build: .
+    command: ["python", "-m", "app.scripts.start_api", "--migrate"]
     restart: unless-stopped
     environment:
       DB_USER: "${DB_USER:?Set DB_USER in the shell or .env}"

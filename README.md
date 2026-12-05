@@ -107,6 +107,13 @@ docker compose up -d --build
 
 API поднимется на `http://localhost:8000`, документация на `http://localhost:8000/docs`.
 
+При запуске через Compose API создаёт схему в пустой базе или применяет миграции Alembic к существующей. Если каталог вакансий пуст, API запускается без индекса рекомендаций. После загрузки вакансий индекс можно построить и загрузить в работающий сервис так:
+
+```bash
+docker compose exec api python -m app.scripts.retraining_tfidf
+docker compose restart api
+```
+
 ### Локально, без Docker
 
 ```bash

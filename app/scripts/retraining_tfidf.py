@@ -10,9 +10,12 @@ from app.recommendations.tfidf import ARTIFACT_PATH, TfidfArtifact, vacancy_to_t
 from app.repositories.VacancyRepository import VacancyRepository
 
 
-async def retrain(output_path: Path = ARTIFACT_PATH) -> None:
+async def retrain(output_path: Path = ARTIFACT_PATH, *, allow_empty: bool = False) -> None:
     vacancies, _ = await VacancyRepository().get_all(sort_by="id")
     if not vacancies:
+        if allow_empty:
+            print("Vacancy catalog is empty. Recommendations will be available after indexing.")
+            return
         raise ValueError("Cannot train TF-IDF: the vacancy catalog is empty.")
 
     texts = [vacancy_to_text(vacancy) for vacancy in vacancies]
