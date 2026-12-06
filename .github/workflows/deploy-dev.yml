@@ -11,13 +11,26 @@ jobs:
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
+        env:
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          ALGORITHM: ${{ secrets.ALGORITHM || 'HS256' }}
+          ACCESS_TOKEN_EXPIRE_MINUTES: ${{ secrets.ACCESS_TOKEN_EXPIRE_MINUTES || '60' }}
+          REFRESH_TOKEN_EXPIRE_DAYS: ${{ secrets.REFRESH_TOKEN_EXPIRE_DAYS || '7' }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           password: ${{ secrets.SSH_PASSWORD }}
+          envs: DB_USER,DB_PASSWORD,DB_NAME,SECRET_KEY,ALGORITHM,ACCESS_TOKEN_EXPIRE_MINUTES,REFRESH_TOKEN_EXPIRE_DAYS
           script: |
             set -e
-            cd /root/find_job/find_job_API
+            : "${DB_USER:?Set the DB_USER repository secret}"
+            : "${DB_PASSWORD:?Set the DB_PASSWORD repository secret}"
+            : "${DB_NAME:?Set the DB_NAME repository secret}"
+            : "${SECRET_KEY:?Set the SECRET_KEY repository secret}"
+            cd /root/find-job-infrastructure/api
             git fetch origin
             git checkout dev
             git reset --hard origin/dev
