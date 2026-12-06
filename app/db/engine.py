@@ -9,7 +9,7 @@ logger = get_logger(__name__)
 
 DATABASE_URL = f"postgresql+asyncpg://{config('DB_USER')}:{config('DB_PASSWORD')}@{config('HOST')}:{config('PORT')}/{config('DB_NAME')}"
 
-engine = create_async_engine(DATABASE_URL, echo=True)
+engine = create_async_engine(DATABASE_URL, echo=True, hide_parameters=True)
 
 SessionFactory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

@@ -1,14 +1,20 @@
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models.EventModel import EventTypeEnum
-from dependencies import require_admin, require_self
+from dependencies import CurrentUser, require_admin, require_self
 from logging_config import get_logger
+from app.repositories.DeviceTokenRepository import DeviceTokenConflictError, DeviceTokenRepository
 from app.repositories.EventRepository import EventRepository
 from app.repositories.UserRepository import UserRepository
 from app.schemas.common import PaginatedResponse, SortOrder
+from app.schemas.device_token import DeviceTokenRegistrationSchema
 from app.schemas.event import EventOutSchema
 from app.schemas.user import UserCreateSchema, UserOutSchema, UserUpdateSchema, UserWithProfileOutSchema
 from security import hash_password
@@ -19,6 +25,46 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 UserRepoDep = Annotated[UserRepository, Depends()]
 EventRepoDep = Annotated[EventRepository, Depends()]
+DeviceTokenRepoDep = Annotated[DeviceTokenRepository, Depends()]
+
+
+class DeviceTokenRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
+
+        async def handle(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as error:
+                # A missing field can cause FastAPI's error to include the entire request body.
+                details = [
+                    {"loc": item["loc"], "msg": item["msg"], "type": item["type"]}
+                    for item in error.errors()
+                ]
+                return JSONResponse(status_code=422, content={"detail": details})
+
+        return handle
+
+
+device_token_router = APIRouter(route_class=DeviceTokenRoute)
+
+
+@device_token_router.post("/me/device-tokens", status_code=204, responses={409: {"description": "FCM token already registered"}})
+async def register_device_token(
+    payload: DeviceTokenRegistrationSchema,
+    current_user: CurrentUser,
+    device_token_repository: DeviceTokenRepoDep,
+) -> None:
+    """Synchronize one installation's push token and bind it to the authenticated user."""
+    try:
+        await device_token_repository.upsert(
+            current_user.id, token=payload.token.get_secret_value(), **payload.model_dump(exclude={"token"})
+        )
+    except DeviceTokenConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+router.include_router(device_token_router)
 
 
 @router.get("", dependencies=[Depends(require_admin)])

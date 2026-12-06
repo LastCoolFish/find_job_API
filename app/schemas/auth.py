@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from security import ensure_fits_bcrypt
@@ -22,3 +24,7 @@ class TokenSchema(BaseModel):
 
 class RefreshTokenSchema(BaseModel):
     refresh_token: str = Field(min_length=1, max_length=512)
+
+
+class LogoutSchema(RefreshTokenSchema):
+    installation_id: UUID | None = None

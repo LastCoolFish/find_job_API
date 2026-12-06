@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.recommendations.tfidf import load_tfidf_artifact
 from app.repositories.RecommendationRepository import RecommendationRepository
 from logging_config import get_logger
+from app.routers.admin_device_tokens import router as admin_device_tokens_router
 from app.routers.analytics import router as analytics_router
 from app.routers.auth import router as auth_router
 from app.routers.events import router as events_router
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(admin_device_tokens_router)
 app.include_router(analytics_router)
 app.include_router(auth_router)
 app.include_router(events_router)

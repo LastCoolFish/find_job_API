@@ -8,7 +8,7 @@ from dependencies import CurrentUser
 from logging_config import get_logger
 from app.repositories.RefreshTokenRepository import RefreshTokenRepository
 from app.repositories.UserRepository import UserRepository
-from app.schemas.auth import LoginSchema, RefreshTokenSchema, TokenSchema
+from app.schemas.auth import LoginSchema, LogoutSchema, RefreshTokenSchema, TokenSchema
 from app.schemas.user import UserOutSchema
 from security import (
     REFRESH_TOKEN_LIFETIME,
@@ -97,19 +97,22 @@ async def refresh(payload: RefreshTokenSchema, refresh_token_repository: Refresh
 
 
 @router.post("/logout", status_code=204)
-async def logout(payload: RefreshTokenSchema, refresh_token_repository: RefreshTokenRepoDep) -> None:
+async def logout(payload: LogoutSchema, refresh_token_repository: RefreshTokenRepoDep) -> None:
     """
     The `/auth/logout` endpoint ends the login session the refresh token belongs to:
     that token and every later one from the same login stop working. Other devices,
     which logged in separately, stay signed in. \n
     It always answers 204, even for an unknown token, so it can't be used to probe tokens.
     The already issued access token stays valid until it expires.
+    If an installation ID is provided, its push token is removed if it still belongs to the session owner.
 
-    :param payload: RefreshTokenSchema - the refresh token of the session to end
+    :param payload: LogoutSchema - the refresh token and optional installation ID
     :param refresh_token_repository: Depends(RefreshTokenRepository)
     :return: None
     """
-    await refresh_token_repository.revoke_session(hash_refresh_token(payload.refresh_token))
+    await refresh_token_repository.revoke_session(
+        hash_refresh_token(payload.refresh_token), installation_id=payload.installation_id
+    )
 
 
 @router.get("/me")

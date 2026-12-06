@@ -1,9 +1,11 @@
 from datetime import timedelta
+from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.engine import request
+from app.db.models.DeviceTokenModel import DeviceTokenModel
 from app.db.models.RefreshTokenModel import RefreshTokenModel
 from app.db.models.UserModel import RoleEnum, UserModel
 from logging_config import get_logger
@@ -100,20 +102,35 @@ class RefreshTokenRepository(BaseRepository[RefreshTokenModel]):
         return token.user_id
 
     @request
-    async def revoke_session(self, token_hash: str, session: AsyncSession) -> None:
+    async def revoke_session(
+        self, token_hash: str, session: AsyncSession, *, installation_id: UUID | None = None
+    ) -> None:
         """
         Logs out the session the token belongs to by revoking its whole family. Idempotent:
         an unknown or already revoked token is silently ignored. \n
 
         :param token_hash: SHA-256 of the refresh token
         :param session: sqlalchemy.AsyncSession
+        :param installation_id: optional installation to unlink from this session's owner
         :return: None
         """
-        family_id = await session.scalar(
-            select(RefreshTokenModel.family_id).where(RefreshTokenModel.token_hash == token_hash)
+        result = await session.execute(
+            select(RefreshTokenModel.family_id, RefreshTokenModel.user_id)
+            .where(RefreshTokenModel.token_hash == token_hash)
         )
-        if family_id is not None:
-            await _revoke_family(session, family_id)
+        row = result.one_or_none()
+        if row is None:
+            return
+
+        family_id, user_id = row
+        await _revoke_family(session, family_id)
+        if installation_id is not None:
+            await session.execute(
+                delete(DeviceTokenModel).where(
+                    DeviceTokenModel.installation_id == installation_id,
+                    DeviceTokenModel.user_id == user_id,
+                )
+            )
 
     @request
     async def delete_expired(self, session: AsyncSession) -> None:

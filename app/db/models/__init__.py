@@ -1,6 +1,7 @@
 from app.db.models.BaseModels import BaseModel
 from app.db.models.CompanyModel import CompanyModel
 from app.db.models.CustomerModel import CustomerModel
+from app.db.models.DeviceTokenModel import DeviceTokenModel
 from app.db.models.EventModel import EventModel
 from app.db.models.OrderModel import OrderModel
 from app.db.models.ProfileModel import ProfileModel
