@@ -11,6 +11,7 @@ from app.routers.analytics import router as analytics_router
 from app.routers.auth import router as auth_router
 from app.routers.events import router as events_router
 from app.routers.health import router as health_router
+from app.routers.internal_vacancies import router as internal_vacancies_router
 from app.routers.orders import router as orders_router
 from app.routers.profiles import router as profiles_router
 from app.routers.recommendations import router as recommendations_router
@@ -46,6 +47,7 @@ app.include_router(analytics_router)
 app.include_router(auth_router)
 app.include_router(events_router)
 app.include_router(health_router)
+app.include_router(internal_vacancies_router)
 app.include_router(orders_router)
 app.include_router(profiles_router)
 app.include_router(recommendations_router)

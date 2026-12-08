@@ -1,6 +1,5 @@
 from scipy.sparse import csr_matrix
-
-from app.recommendations.tfidf import TfidfArtifact, rank_vacancies_by_vector
+from app.recommendations.tfidf import TfidfArtifact, rank_vacancies_by_vector, score_vacancies_by_vector
 
 
 def _build_interest_vector(
@@ -38,3 +37,19 @@ def rank_vacancies_by_activity(
     return rank_vacancies_by_vector(
         interest_vector, artifact, limit, excluded_ids=set(vacancy_history)
     )
+
+
+def count_activity_matches(
+    histories: dict[int, dict[int, tuple[str, int]]], candidates: TfidfArtifact,
+) -> dict[int, int]:
+    """Count new vacancies above the score threshold without a top-N cap."""
+    counts = {}
+    for user_id, history in histories.items():
+        interest_vector = _build_interest_vector(history, candidates)
+        if interest_vector is None:
+            continue
+        counts[user_id] = sum(
+            score > 0.75
+            for _, score in score_vacancies_by_vector(interest_vector, candidates, excluded_ids=set(history))
+        )
+    return counts

@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
@@ -55,14 +56,20 @@ def rank_vacancies_by_vector(
     excluded_ids: set[int],
 ) -> list[tuple[int, float]]:
     """Compare a TF-IDF vector with the catalog and return the top positive matches."""
-    if limit <= 0 or vector.nnz == 0:
+    if limit <= 0:
         return []
 
-    scores = cosine_similarity(vector, artifact["vacancy_vectors"])[0]
-    matches = [
-        (vacancy_id, float(score))
-        for vacancy_id, score in zip(artifact["vacancy_ids"], scores, strict=True)
-        if score > 0 and vacancy_id not in excluded_ids
-    ]
+    matches = list(score_vacancies_by_vector(vector, artifact, excluded_ids=excluded_ids))
     matches.sort(key=lambda match: (-match[1], match[0]))
     return matches[:limit]
+
+
+def score_vacancies_by_vector(
+    vector: csr_matrix, artifact: TfidfArtifact, *, excluded_ids: set[int],
+) -> Iterator[tuple[int, float]]:
+    if vector.nnz == 0 or not artifact["vacancy_ids"]:
+        return
+    scores = cosine_similarity(vector, artifact["vacancy_vectors"])[0]
+    for vacancy_id, score in zip(artifact["vacancy_ids"], scores, strict=True):
+        if score > 0 and vacancy_id not in excluded_ids:
+            yield vacancy_id, float(score)

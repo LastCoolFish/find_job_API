@@ -63,15 +63,21 @@ class EventRepository(BaseRepository[EventModel]):
         self, user_id: int, session: AsyncSession
     ) -> dict[int, tuple[str, int]]:
         """Return {vacancy_id: (current vacancy text, strongest 30-day interaction weight)}."""
+        histories = await self.get_vacancy_histories([user_id], session)
+        return histories.get(user_id, {})
+
+    async def get_vacancy_histories(
+        self, user_ids: list[int], session: AsyncSession,
+    ) -> dict[int, dict[int, tuple[str, int]]]:
         weight = case(
             (EventModel.event_type == EventTypeEnum.LINK_CLICK, 3),
             ((EventModel.event_type == EventTypeEnum.VIEW_END) & (EventModel.duration_seconds >= 30), 2),
             (EventModel.event_type == EventTypeEnum.VIEW_START, 1),
         ).label("weight")
         weighted_events = (
-            select(EventModel.vacancy_id, weight)
+            select(EventModel.user_id, EventModel.vacancy_id, weight)
             .where(
-                EventModel.user_id == user_id,
+                EventModel.user_id.in_(user_ids),
                 EventModel.vacancy_id.isnot(None),
                 EventModel.order_id.is_(None),
                 EventModel.occurred_at >= func.localtimestamp() - timedelta(days=30),
@@ -80,9 +86,9 @@ class EventRepository(BaseRepository[EventModel]):
         )
 
         vacancy_weights = (
-            select(weighted_events.c.vacancy_id, func.max(weighted_events.c.weight).label("weight"))
+            select(weighted_events.c.user_id, weighted_events.c.vacancy_id, func.max(weighted_events.c.weight).label("weight"))
             .where(weighted_events.c.weight.isnot(None))
-            .group_by(weighted_events.c.vacancy_id)
+            .group_by(weighted_events.c.user_id, weighted_events.c.vacancy_id)
             .subquery()
         )
 
@@ -97,11 +103,14 @@ class EventRepository(BaseRepository[EventModel]):
         )
         vacancy_text = func.concat_ws(separator, VacancyModel.job_title, VacancyModel.description, skills_text)
         query = (
-            select(VacancyModel.id, vacancy_text, vacancy_weights.c.weight)
+            select(vacancy_weights.c.user_id, VacancyModel.id, vacancy_text, vacancy_weights.c.weight)
             .select_from(VacancyModel)
             .join(vacancy_weights, vacancy_weights.c.vacancy_id == VacancyModel.id)
         )
-        return {vacancy_id: (text, weight) for vacancy_id, text, weight in (await session.execute(query)).all()}
+        histories: dict[int, dict[int, tuple[str, int]]] = {}
+        for user_id, vacancy_id, text, score_weight in await session.execute(query):
+            histories.setdefault(user_id, {})[vacancy_id] = (text, score_weight)
+        return histories
 
     @request
     async def get_views(self, target: EventTarget, ids: list[int], session: AsyncSession) -> dict[int, int]:

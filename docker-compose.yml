@@ -1,29 +1,47 @@
+x-worker-environment: &worker-environment
+  DB_USER: "${DB_USER:?Set DB_USER in the shell or .env}"
+  DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in the shell or .env}"
+  DB_NAME: "${DB_NAME:?Set DB_NAME in the shell or .env}"
+  FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
+  HOST: find_job_postgres
+  PORT: "5432"
+
 services:
   api:
     build: .
     command: ["python", "-m", "app.scripts.start_api", "--migrate"]
     restart: unless-stopped
     environment:
-      DB_USER: "${DB_USER:?Set DB_USER in the shell or .env}"
-      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in the shell or .env}"
-      DB_NAME: "${DB_NAME:?Set DB_NAME in the shell or .env}"
+      <<: *worker-environment
       SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in the shell or .env}"
-      FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
+      PARSER_API_TOKEN: "${PARSER_API_TOKEN:-}"
       ALGORITHM: "${ALGORITHM:-HS256}"
       ACCESS_TOKEN_EXPIRE_MINUTES: "${ACCESS_TOKEN_EXPIRE_MINUTES:-60}"
       REFRESH_TOKEN_EXPIRE_DAYS: "${REFRESH_TOKEN_EXPIRE_DAYS:-7}"
-      HOST: find_job_postgres
-      PORT: "5432"
     ports:
       - "8000:8000"
     volumes:
       - tfidf_artifacts:/app/artifacts
+    networks:
+      default:
+        aliases: [findjob-api]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  vacancy-notification-worker:
+    build: .
+    command: ["python", "-m", "app.scripts.vacancy_notification_worker"]
+    restart: unless-stopped
+    environment: *worker-environment
+    volumes:
+      - tfidf_artifacts:/app/artifacts
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   tfidf_artifacts:

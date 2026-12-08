@@ -69,6 +69,7 @@ db/models/       ORM-модели таблиц
 | Пользователи | `GET /users`, `GET /users/{id}`, `GET /users/{id}/events`, `POST /users`, `PUT /users/{id}`, `DELETE /users/{id}` |
 | Авторизация | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` |
 | Устройства и push-уведомления | `GET /admin/device-tokens`, `POST /admin/device-tokens` (только администратор) |
+| Импорт вакансий | `POST /internal/vacancies/imported`, `POST /internal/vacancies/import-completed` (служебный токен парсера) |
 | Навыки | `GET /skills`, `GET /skills/{id}`, `POST /skills`, `PUT /skills/{id}`, `DELETE /skills/{id}` |
 | События | `POST /events`, `GET /events/orders-views`, `GET /events/vacancies-views` |
 | Аналитика | `GET /analytics/top-skills`, `GET /analytics/top-companies`, `GET /analytics/vacancies/{id}`, `GET /analytics/orders/{id}` |
@@ -95,6 +96,49 @@ db/models/       ORM-модели таблиц
 `GET /admin/device-tokens` возвращает зарегистрированные установки с полями `installation_id`, `token`, `platform` и `device_model`. `POST /admin/device-tokens` принимает `{"text":"Текст уведомления"}` и отправляет push с заголовком `FindJob` всем зарегистрированным установкам. Ответ содержит `total`, `accepted` и `failed`. `accepted` означает, что Firebase принял сообщение к отправке.
 
 Для рассылки укажи JSON ключа сервисного аккаунта проекта Flutter в переменной `FIREBASE_SERVICE_ACCOUNT_JSON` и включи Firebase Cloud Messaging API в этом проекте. Compose передаёт переменную в контейнер API. Если список устройств пуст, POST возвращает нулевые счётчики. Если устройства есть, а ключ отсутствует или его не удалось загрузить, POST возвращает `503`. [Настройка Firebase Admin SDK](https://firebase.google.com/docs/admin/setup)
+
+### Push о новых вакансиях
+
+После фиксации импорта парсер отправляет `POST /internal/vacancies/imported` с заголовком
+`Authorization: Bearer <PARSER_API_TOKEN>`. Пример тела запроса:
+
+```json
+{"run_id":"8fedc6d9-09b5-48ea-9fd6-526aa4e4cb49","batch_id":"9e4b31df-5a3f-4f77-8da5-db6f0b884f20","source":"hh","vacancy_ids":[6784,6785,6786]}
+```
+
+Передаются внутренние ID только новых вакансий, от 1 до 500 за запрос. Порядок и дубликаты ID
+игнорируются. Во всех пачках одного прогона используется общий `run_id`. У каждой пачки
+свой `batch_id`, который сохраняется при повторе. После получения `202` для всех пачек
+парсер отправляет `POST /internal/vacancies/import-completed` с тем же заголовком:
+
+```json
+{"run_id":"8fedc6d9-09b5-48ea-9fd6-526aa4e4cb49","status":"completed"}
+```
+
+При ошибке передаётся `status: "failed"`. Оба статуса запускают обработку уже принятых пачек.
+Одинаковые повторы возвращают `202`, конфликт данных или новая пачка после закрытия прогона
+возвращают `409`. Без действующего служебного секрета оба маршрута возвращают `401`.
+
+Если в прогоне есть новые вакансии, обработчик создаёт одну сводку на пользователя с активными
+устройствами. Число подходящих считается по алгоритму `/recommendations/me/activity` со строгим
+порогом `score > 0.75`. Новые вакансии вне индекса преобразуются тем же TF‑IDF-векторизатором.
+Заголовок push — «Новые вакансии», в теле две строки с числом подходящих и общим числом вакансий.
+В `data` передаются строковые `type: "vacancy_summary"`, `run_id`, `matched_count` и `total_count`.
+Временные ошибки FCM повторяются с задержкой, до четырёх попыток на
+устройство. Если процесс остановится после приёма сообщения Firebase, но до фиксации
+результата в PostgreSQL, уведомление может прийти повторно.
+
+Для маршрута задай один и тот же `PARSER_API_TOKEN` на стороне API и парсера. Для деплоя
+через GitHub Actions добавь секрет `PARSER_API_TOKEN`. Для отправки обработчику также нужны
+`FIREBASE_SERVICE_ACCOUNT_JSON` и параметры доступа к PostgreSQL, как у API.
+
+Docker Compose запускает `vacancy-notification-worker` после запуска API и применения миграций.
+Проверить его журнал можно через `docker compose logs -f vacancy-notification-worker`.
+Для ручного запуска после обновления схемы:
+
+```bash
+python -m app.scripts.vacancy_notification_worker
+```
 
 ## Запуск
 

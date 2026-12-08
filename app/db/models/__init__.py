@@ -3,11 +3,15 @@ from app.db.models.CompanyModel import CompanyModel
 from app.db.models.CustomerModel import CustomerModel
 from app.db.models.DeviceTokenModel import DeviceTokenModel
 from app.db.models.EventModel import EventModel
+from app.db.models.NotificationDeliveryModel import NotificationDeliveryModel
+from app.db.models.NotificationModel import NotificationModel
 from app.db.models.OrderModel import OrderModel
 from app.db.models.ProfileModel import ProfileModel
 from app.db.models.ProfileSkillModel import ProfileSkillModel
 from app.db.models.RefreshTokenModel import RefreshTokenModel
 from app.db.models.SkillModel import SkillModel
 from app.db.models.UserModel import UserModel
+from app.db.models.VacancyImportBatchModel import VacancyImportBatchModel
+from app.db.models.VacancyImportRunModel import VacancyImportRunModel
 from app.db.models.VacancyModel import VacancyModel
 from app.db.models.VacancySkillModel import VacancySkillModel
