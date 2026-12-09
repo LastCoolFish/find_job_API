@@ -46,8 +46,13 @@ class UserRepository(BaseRepository[UserModel]):
     async def create_with_profile(
             self, user_data: dict, profile_data: dict, session: AsyncSession
     ) -> UserModel:
+        return await self.create_with_profile_in_session(user_data, profile_data, session)
+
+    async def create_with_profile_in_session(
+            self, user_data: dict, profile_data: dict, session: AsyncSession
+    ) -> UserModel:
         """
-        Creates a user together with their profile in a single transaction: if either
+        Creates a user together with their profile in the caller's transaction: if either
         insert fails (e.g. duplicate email or username), neither is saved. \n
         If `profile_data` has no username, one is generated as `user_{user_id}`.
 

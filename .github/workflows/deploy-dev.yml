@@ -18,6 +18,9 @@ jobs:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DEPLOY_FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           DEPLOY_PARSER_API_TOKEN: ${{ secrets.PARSER_API_TOKEN }}
+          EMAIL_VERIFICATION_SECRET: ${{ secrets.EMAIL_VERIFICATION_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SMTP_FROM: ${{ vars.SMTP_FROM || 'FindJob <no-reply@mail.rybalk.in>' }}
           ALGORITHM: ${{ secrets.ALGORITHM || 'HS256' }}
           ACCESS_TOKEN_EXPIRE_MINUTES: ${{ secrets.ACCESS_TOKEN_EXPIRE_MINUTES || '60' }}
           REFRESH_TOKEN_EXPIRE_DAYS: ${{ secrets.REFRESH_TOKEN_EXPIRE_DAYS || '7' }}
@@ -25,7 +28,7 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           password: ${{ secrets.SSH_PASSWORD }}
-          envs: DB_USER,DB_PASSWORD,DB_NAME,SECRET_KEY,ALGORITHM,ACCESS_TOKEN_EXPIRE_MINUTES,REFRESH_TOKEN_EXPIRE_DAYS,DEPLOY_FIREBASE_SERVICE_ACCOUNT_JSON,DEPLOY_PARSER_API_TOKEN
+          envs: DB_USER,DB_PASSWORD,DB_NAME,SECRET_KEY,ALGORITHM,ACCESS_TOKEN_EXPIRE_MINUTES,REFRESH_TOKEN_EXPIRE_DAYS,DEPLOY_FIREBASE_SERVICE_ACCOUNT_JSON,DEPLOY_PARSER_API_TOKEN,EMAIL_VERIFICATION_SECRET,RESEND_API_KEY,SMTP_FROM
           script: |
             set -e
             : "${DB_USER:?Set the DB_USER repository secret}"
@@ -41,5 +44,9 @@ jobs:
             fi
             if [ -n "$DEPLOY_PARSER_API_TOKEN" ]; then
               export PARSER_API_TOKEN="$DEPLOY_PARSER_API_TOKEN"
+            fi
+            if [ -n "$RESEND_API_KEY" ]; then
+              export SMTP_HOST=smtp.resend.com SMTP_PORT=465 SMTP_TLS_MODE=implicit SMTP_USERNAME=resend
+              export SMTP_PASSWORD="$RESEND_API_KEY"
             fi
             docker compose up -d --build

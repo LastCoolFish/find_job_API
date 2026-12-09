@@ -5,19 +5,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import case
 
 from app.db.models.EventModel import EventTypeEnum
+from app.db.models.UserModel import UserModel
 from dependencies import CurrentUser, require_admin, require_self
 from logging_config import get_logger
 from app.repositories.DeviceTokenRepository import DeviceTokenConflictError, DeviceTokenRepository
 from app.repositories.EventRepository import EventRepository
 from app.repositories.UserRepository import UserRepository
+from app.routers.email_verification import EmailVerificationRoute, limit_email_requests
 from app.schemas.common import PaginatedResponse, SortOrder
 from app.schemas.device_token import DeviceTokenRegistrationSchema
+from app.schemas.email_verification import EmailChangeRequestSchema, EmailCodeConfirmationSchema, EmailCodeSentSchema
 from app.schemas.event import EventOutSchema
 from app.schemas.user import UserCreateSchema, UserOutSchema, UserUpdateSchema, UserWithProfileOutSchema
-from security import hash_password
+from app.services.email_verification import confirm_email_change, register_user, request_email_change
 
 logger = get_logger(__name__)
 
@@ -47,6 +50,7 @@ class DeviceTokenRoute(APIRoute):
 
 
 device_token_router = APIRouter(route_class=DeviceTokenRoute)
+email_router = APIRouter(prefix="/users", tags=["users"], route_class=EmailVerificationRoute)
 
 
 @device_token_router.post("/me/device-tokens", status_code=204, responses={409: {"description": "FCM token already registered"}})
@@ -146,29 +150,24 @@ async def get_user_events(
     )
 
 
-@router.post("", status_code=201)
+@email_router.post("", status_code=201)
 async def create_user(payload: UserCreateSchema, user_repository: UserRepoDep) -> UserWithProfileOutSchema:
-    """
-    The `/users` POST endpoint registers a new user together with their profile in one
-    transaction. The password is stored only as a bcrypt hash; the role is always the
-    default (`user`) and cannot be set here. If the profile has no username, one is
-    generated from the user id.
-
-    :param payload: UserCreateSchema - email, phone, password and optional profile data
-    :param user_repository: Depends(UserRepository)
-    :return: the created user with their profile, or 409 if the email or username is taken
-    """
-    logger.info(f"Creating user email={payload.email!r}")
-    hashed_password = await hash_password(payload.password.get_secret_value())
-    try:
-        user = await user_repository.create_with_profile(
-            user_data={"email": payload.email, "phone": payload.phone, "hashed_password": hashed_password},
-            profile_data=payload.profile.model_dump(),
-        )
-    except IntegrityError:
-        logger.warning(f"User email={payload.email!r} or its username already exists")
-        raise HTTPException(status_code=409, detail="User with this email or username already exists")
+    """Verify the email code and register a user with their profile in one transaction."""
+    user = await register_user(payload, user_repository)
     return UserWithProfileOutSchema.model_validate(user)
+
+
+@email_router.post("/me/email-change", status_code=202, dependencies=[Depends(limit_email_requests)])
+async def start_email_change(payload: EmailChangeRequestSchema, current_user: CurrentUser) -> EmailCodeSentSchema:
+    """Send or resend a confirmation code to the new address after checking the password."""
+    return await request_email_change(current_user, payload)
+
+
+@email_router.post("/me/email-change/confirm")
+async def complete_email_change(payload: EmailCodeConfirmationSchema, current_user: CurrentUser) -> UserOutSchema:
+    """Confirm the new address and return the updated account."""
+    user = await confirm_email_change(current_user.id, payload)
+    return UserOutSchema.model_validate(user)
 
 
 @router.put("/{user_id}", dependencies=[Depends(require_admin)])
@@ -184,7 +183,10 @@ async def update_user(user_id: int, payload: UserUpdateSchema, user_repository: 
     :return: the updated user, or 404 if it does not exist
     """
     logger.info(f"Updating user id={user_id}")
-    user = await user_repository.update_by_id(user_id, **payload.model_dump(exclude_unset=True))
+    changes = payload.model_dump(exclude_unset=True)
+    if "email" in changes:
+        changes["email_verified_at"] = case((UserModel.email == changes["email"], UserModel.email_verified_at))
+    user = await user_repository.update_by_id(user_id, **changes)
     if user is None:
         logger.warning(f"User id={user_id} not found")
         raise HTTPException(status_code=404, detail="User not found")

@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from app.db.models.UserModel import RoleEnum
+from app.schemas.email_verification import EmailCodeConfirmationSchema, NormalizedEmail
 from app.schemas.profile import ProfileOutSchema
 from security import ensure_fits_bcrypt
 
@@ -10,6 +11,7 @@ from security import ensure_fits_bcrypt
 class UserOutSchema(BaseModel):
     id: int
     email: str
+    email_verified_at: datetime | None = None
     phone: str | None
     role: RoleEnum
     created_at: datetime
@@ -32,8 +34,8 @@ class UserProfileCreateSchema(BaseModel):
     desired_grade: int | None = None
 
 
-class UserCreateSchema(BaseModel):
-    email: str
+class UserCreateSchema(EmailCodeConfirmationSchema):
+    email: NormalizedEmail
     phone: str | None = None
     password: SecretStr = Field(min_length=8)
     profile: UserProfileCreateSchema = Field(default_factory=UserProfileCreateSchema)

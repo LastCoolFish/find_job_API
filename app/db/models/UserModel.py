@@ -23,6 +23,7 @@ class UserModel(BaseModel):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
 
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
 

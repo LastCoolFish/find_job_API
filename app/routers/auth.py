@@ -2,14 +2,18 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import TypeAdapter, ValidationError
 
 from app.db.models.UserModel import RoleEnum
 from dependencies import CurrentUser
 from logging_config import get_logger
 from app.repositories.RefreshTokenRepository import RefreshTokenRepository
 from app.repositories.UserRepository import UserRepository
+from app.routers.email_verification import EmailVerificationRoute, limit_email_requests
 from app.schemas.auth import LoginSchema, LogoutSchema, RefreshTokenSchema, TokenSchema
+from app.schemas.email_verification import EmailCodeSentSchema, NormalizedEmail, RegistrationEmailCodeSchema
 from app.schemas.user import UserOutSchema
+from app.services.email_verification import request_registration_code
 from security import (
     REFRESH_TOKEN_LIFETIME,
     create_access_token,
@@ -21,9 +25,20 @@ from security import (
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+email_router = APIRouter(route_class=EmailVerificationRoute)
+email_adapter = TypeAdapter(NormalizedEmail)
 
 UserRepoDep = Annotated[UserRepository, Depends()]
 RefreshTokenRepoDep = Annotated[RefreshTokenRepository, Depends()]
+
+
+@email_router.post("/registration/email-code", status_code=202, dependencies=[Depends(limit_email_requests)])
+async def send_registration_code(payload: RegistrationEmailCodeSchema) -> EmailCodeSentSchema:
+    """Send or resend the code for registering an email address."""
+    return await request_registration_code(payload.email)
+
+
+router.include_router(email_router)
 
 
 @router.post("/login")
@@ -44,6 +59,14 @@ async def login(
     """
     logger.info(f"Login attempt email={payload.email!r}")
     user = await user_repository.get_by_email(payload.email)
+    if user is None:
+        # Honor exact legacy addresses first, then try the address format used by new registrations.
+        try:
+            normalized = email_adapter.validate_python(payload.email)
+        except ValidationError:
+            normalized = payload.email
+        if normalized != payload.email:
+            user = await user_repository.get_by_email(normalized)
     password_ok = await verify_password(
         payload.password.get_secret_value(), user.hashed_password if user else None
     )

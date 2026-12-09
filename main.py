@@ -16,6 +16,7 @@ from app.routers.orders import router as orders_router
 from app.routers.profiles import router as profiles_router
 from app.routers.recommendations import router as recommendations_router
 from app.routers.skills import router as skills_router
+from app.routers.users import email_router as user_email_router
 from app.routers.users import router as users_router
 from app.routers.vacancies import router as vacancies_router
 
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(admin_device_tokens_router)
@@ -52,5 +54,6 @@ app.include_router(orders_router)
 app.include_router(profiles_router)
 app.include_router(recommendations_router)
 app.include_router(skills_router)
+app.include_router(user_email_router)
 app.include_router(users_router)
 app.include_router(vacancies_router)
